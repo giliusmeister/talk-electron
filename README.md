@@ -64,6 +64,8 @@ PRODUCT_NAME=Example Chat
 ARTIFACT_NAME=Example_Chat
 APP_ID=com.example.chat
 SHORTCUT_NAME=Example Chat
+MINIMIZE_TO_TRAY=true
+CLOSE_TO_TRAY=true
 ```
 
 - `SITE_URL` is the website opened by the app.
@@ -72,6 +74,8 @@ SHORTCUT_NAME=Example Chat
 - `ARTIFACT_NAME` controls generated installer/portable filenames. Use underscores here if you do not want spaces in executable filenames.
 - `SHORTCUT_NAME` controls Start Menu and desktop shortcut names.
 - `APP_ID` should be a stable reverse-DNS identifier for the app, for example `com.company.product`.
+- `MINIMIZE_TO_TRAY=true` hides the app in the system tray when the window is minimized.
+- `CLOSE_TO_TRAY=true` hides the app in the system tray when the window close button is clicked.
 
 The notification permission is granted only to the origin from `SITE_URL`. For example, if `SITE_URL` is `https://chat.example.com/team`, only `https://chat.example.com` receives notification permission.
 
@@ -103,6 +107,10 @@ npm run build:win
 The wrapper automatically grants notification permission to the configured site origin and disables renderer background throttling. This helps realtime chat sites keep websocket connections and in-page notifications active while the window is minimized.
 
 Full Web Push support depends on the website and on Electron 22's Chromium runtime. Regular website notifications and push flows that work in Electron should be allowed by this wrapper.
+
+## Tray And Exit
+
+When tray mode is enabled, minimizing or closing the window hides the app instead of exiting. Use the tray icon context menu or the app menu to choose `Exit` for a real application quit.
 
 ## Why Electron 22
 
