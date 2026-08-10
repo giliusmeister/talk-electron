@@ -66,6 +66,7 @@ APP_ID=com.example.chat
 SHORTCUT_NAME=Example Chat
 MINIMIZE_TO_TRAY=true
 CLOSE_TO_TRAY=true
+UNREAD_BADGE_ON_NOTIFICATION=true
 ```
 
 - `SITE_URL` is the website opened by the app.
@@ -76,6 +77,7 @@ CLOSE_TO_TRAY=true
 - `APP_ID` should be a stable reverse-DNS identifier for the app, for example `com.company.product`.
 - `MINIMIZE_TO_TRAY=true` hides the app in the system tray when the window is minimized.
 - `CLOSE_TO_TRAY=true` hides the app in the system tray when the window close button is clicked.
+- `UNREAD_BADGE_ON_NOTIFICATION=true` marks the tray icon as unread when the site shows a notification while the app is hidden or unfocused.
 
 The notification permission is granted only to the origin from `SITE_URL`. For example, if `SITE_URL` is `https://chat.example.com/team`, only `https://chat.example.com` receives notification permission.
 
@@ -111,6 +113,10 @@ Full Web Push support depends on the website and on Electron 22's Chromium runti
 ## Tray And Exit
 
 When tray mode is enabled, minimizing or closing the window hides the app instead of exiting. Use the tray icon context menu or the app menu to choose `Exit` for a real application quit.
+
+When unread notification badging is enabled, the tray icon switches to a red-dot variant after a site notification is shown while the app is hidden or unfocused. The badge is cleared when the app window is shown or focused.
+
+Only one app instance is allowed. If the user launches the executable again, the already-running window is shown instead of starting a second copy.
 
 ## Why Electron 22
 

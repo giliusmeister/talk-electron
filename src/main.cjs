@@ -1,21 +1,33 @@
-const { app, BrowserWindow, Menu, nativeImage, shell, session, Tray } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, nativeImage, shell, session, Tray } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 
 const PARTITION = 'persist:kp-talk';
 const TRAY_ICON_PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAO0lEQVR4nGPQ96//TwlmoKoBMIBLMTZ5rAZgMwSXHE4DkBXiEsfrBWyaSDKAGD7tAnEkG0BxUh6aBgAA+1BkH5hPSuUAAAAASUVORK5CYII=';
+const TRAY_ICON_UNREAD_PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAASklEQVR4nGPQ96//TwlmIKQAHeA1AFkRDDzT0kLB6AZhNQCXZmRDCBqASzO6IcPVABib7ECkOBrxRS26PEEDCMkTTMoU54XBbwAAMnxwg38tGz8AAAAASUVORK5CYII=';
 const DEFAULT_CONFIG = {
   appId: 'com.example.webwrapper',
   appName: 'Example Chat',
   siteUrl: 'https://chat.example.com',
   minimizeToTray: true,
-  closeToTray: true
+  closeToTray: true,
+  unreadBadgeOnNotification: true
 };
 
 let mainWindow = null;
 let appConfig = DEFAULT_CONFIG;
 let tray = null;
 let isQuitting = false;
+let hasUnreadNotification = false;
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+
+if (!gotSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    showMainWindow();
+  });
+}
 
 function normalizeSiteUrl(rawUrl) {
   const parsed = new URL(rawUrl);
@@ -66,7 +78,11 @@ function loadConfig() {
     appName: String(mergedConfig.APP_NAME || mergedConfig.appName || DEFAULT_CONFIG.appName),
     siteUrl: normalizeSiteUrl(mergedConfig.SITE_URL || mergedConfig.siteUrl || DEFAULT_CONFIG.siteUrl),
     minimizeToTray: parseBoolean(mergedConfig.MINIMIZE_TO_TRAY, DEFAULT_CONFIG.minimizeToTray),
-    closeToTray: parseBoolean(mergedConfig.CLOSE_TO_TRAY, DEFAULT_CONFIG.closeToTray)
+    closeToTray: parseBoolean(mergedConfig.CLOSE_TO_TRAY, DEFAULT_CONFIG.closeToTray),
+    unreadBadgeOnNotification: parseBoolean(
+      mergedConfig.UNREAD_BADGE_ON_NOTIFICATION,
+      DEFAULT_CONFIG.unreadBadgeOnNotification
+    )
   };
 }
 
@@ -126,6 +142,7 @@ function showMainWindow() {
 
   mainWindow.show();
   mainWindow.focus();
+  setUnreadNotification(false);
 }
 
 function quitApp() {
@@ -133,14 +150,45 @@ function quitApp() {
   app.quit();
 }
 
-function createTrayImage() {
-  const image = nativeImage.createFromBuffer(Buffer.from(TRAY_ICON_PNG_BASE64, 'base64'));
+function createTrayImage(unread = false) {
+  const base64 = unread ? TRAY_ICON_UNREAD_PNG_BASE64 : TRAY_ICON_PNG_BASE64;
+  const image = nativeImage.createFromBuffer(Buffer.from(base64, 'base64'));
   return image.resize({ width: 16, height: 16 });
 }
 
+function updateTrayIcon() {
+  if (!tray) {
+    return;
+  }
+
+  tray.setImage(createTrayImage(hasUnreadNotification));
+  tray.setToolTip(hasUnreadNotification ? `${appConfig.appName} - unread messages` : appConfig.appName);
+}
+
+function setUnreadNotification(value) {
+  if (hasUnreadNotification === value) {
+    return;
+  }
+
+  hasUnreadNotification = value;
+  updateTrayIcon();
+}
+
+function shouldMarkUnreadFromNotification() {
+  return (
+    appConfig.unreadBadgeOnNotification
+    && mainWindow
+    && !mainWindow.isDestroyed()
+    && (!mainWindow.isVisible() || !mainWindow.isFocused())
+  );
+}
+
+function titleLooksUnread(title) {
+  return /^\s*\(\d+\)/.test(String(title || ''));
+}
+
 function createTrayIcon() {
-  const icon = createTrayImage();
-  tray = new Tray(icon);
+  tray = new Tray(createTrayImage(false));
   tray.setToolTip(appConfig.appName);
   tray.setContextMenu(Menu.buildFromTemplate([
     {
@@ -164,6 +212,7 @@ function createTrayIcon() {
 
   tray.on('click', showMainWindow);
   tray.on('double-click', showMainWindow);
+  updateTrayIcon();
 }
 
 function configureAppMenu() {
@@ -221,6 +270,14 @@ function createWindow() {
     mainWindow.show();
   });
 
+  mainWindow.on('show', () => {
+    setUnreadNotification(false);
+  });
+
+  mainWindow.on('focus', () => {
+    setUnreadNotification(false);
+  });
+
   mainWindow.on('minimize', (event) => {
     if (appConfig.minimizeToTray) {
       event.preventDefault();
@@ -251,8 +308,11 @@ function createWindow() {
     }
   });
 
-  mainWindow.webContents.on('page-title-updated', (event) => {
+  mainWindow.webContents.on('page-title-updated', (event, title) => {
     event.preventDefault();
+    if (titleLooksUnread(title) && shouldMarkUnreadFromNotification()) {
+      setUnreadNotification(true);
+    }
     if (mainWindow) {
       mainWindow.setTitle(appConfig.appName);
     }
@@ -273,6 +333,11 @@ app.whenReady().then(() => {
   app.name = appConfig.appName;
   createTrayIcon();
   configureAppMenu();
+  ipcMain.on('web-notification-shown', () => {
+    if (shouldMarkUnreadFromNotification()) {
+      setUnreadNotification(true);
+    }
+  });
   createWindow();
 
   app.on('activate', () => {
