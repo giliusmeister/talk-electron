@@ -1,6 +1,6 @@
 {
   "name": "kp-talk-electron",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Electron wrapper for Korpus Prava Talk with Windows 8 compatibility",
   "author": "Korpus Prava",
   "private": true,

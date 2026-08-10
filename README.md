@@ -64,9 +64,11 @@ PRODUCT_NAME=Example Chat
 ARTIFACT_NAME=Example_Chat
 APP_ID=com.example.chat
 SHORTCUT_NAME=Example Chat
+SESSION_PARTITION=example-chat
 MINIMIZE_TO_TRAY=true
 CLOSE_TO_TRAY=true
 UNREAD_BADGE_ON_NOTIFICATION=true
+SHOW_UNREAD_NOTIFICATION_FALLBACK=true
 ```
 
 - `SITE_URL` is the website opened by the app.
@@ -75,9 +77,11 @@ UNREAD_BADGE_ON_NOTIFICATION=true
 - `ARTIFACT_NAME` controls generated installer/portable filenames. Use underscores here if you do not want spaces in executable filenames.
 - `SHORTCUT_NAME` controls Start Menu and desktop shortcut names.
 - `APP_ID` should be a stable reverse-DNS identifier for the app, for example `com.company.product`.
+- `SESSION_PARTITION` controls the persistent cookie/storage profile. Use a different value for each wrapped site.
 - `MINIMIZE_TO_TRAY=true` hides the app in the system tray when the window is minimized.
 - `CLOSE_TO_TRAY=true` hides the app in the system tray when the window close button is clicked.
 - `UNREAD_BADGE_ON_NOTIFICATION=true` marks the tray icon as unread when the site shows a notification while the app is hidden or unfocused.
+- `SHOW_UNREAD_NOTIFICATION_FALLBACK=true` shows a generic native notification when the page title changes to an unread count while the app is hidden or unfocused.
 
 The notification permission is granted only to the origin from `SITE_URL`. For example, if `SITE_URL` is `https://chat.example.com/team`, only `https://chat.example.com` receives notification permission.
 
@@ -117,6 +121,16 @@ When tray mode is enabled, minimizing or closing the window hides the app instea
 When unread notification badging is enabled, the tray icon switches to a red-dot variant after a site notification is shown while the app is hidden or unfocused. The badge is cleared when the app window is shown or focused.
 
 Only one app instance is allowed. If the user launches the executable again, the already-running window is shown instead of starting a second copy.
+
+Some wrapped sites, including Mattermost-like chat apps, may not expose the same push integration to a plain Electron wrapper that their official desktop app uses. The fallback notification setting covers the common websocket/title-update case by showing a generic native notification when the hidden window title changes to an unread count such as `(1) ...`.
+
+## Cache And Session
+
+Use `File -> Clear and Reload` or the tray menu `Clear and Reload` when the wrapped site gets stuck. This clears the browser cache and reloads the page without intentionally logging the user out.
+
+Use `File -> Clear Session / Logout` or the tray menu `Clear Session / Logout` to remove cookies, local storage, cache, and other saved site data for this wrapper profile. This is a real logout/reset action and asks for confirmation.
+
+Use `File -> Test Notification` or the tray menu `Test Notification` to verify that native Windows notifications work for the wrapper itself.
 
 ## Why Electron 22
 

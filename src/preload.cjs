@@ -24,33 +24,15 @@ function injectNotificationHook() {
   const script = document.createElement('script');
   script.textContent = `
     (() => {
-      if (window.__webWrapperNotificationHookInstalled || !window.Notification) {
+      if (window.__webWrapperNotificationHookInstalled) {
         return;
       }
 
       window.__webWrapperNotificationHookInstalled = true;
-      const OriginalNotification = window.Notification;
 
       function reportNotification() {
         window.postMessage({ source: 'web-wrapper', type: 'notification-shown' }, '*');
       }
-
-      function WrappedNotification(title, options) {
-        reportNotification();
-        return new OriginalNotification(title, options);
-      }
-
-      Object.setPrototypeOf(WrappedNotification, OriginalNotification);
-      WrappedNotification.prototype = OriginalNotification.prototype;
-
-      Object.defineProperty(WrappedNotification, 'permission', {
-        configurable: true,
-        enumerable: true,
-        get: () => OriginalNotification.permission
-      });
-
-      WrappedNotification.requestPermission = (...args) => OriginalNotification.requestPermission(...args);
-      window.Notification = WrappedNotification;
 
       if (window.ServiceWorkerRegistration?.prototype?.showNotification) {
         const originalShowNotification = window.ServiceWorkerRegistration.prototype.showNotification;

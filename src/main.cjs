@@ -1,17 +1,18 @@
-const { app, BrowserWindow, Menu, ipcMain, nativeImage, shell, session, Tray } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, shell, session, Tray } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const PARTITION = 'persist:kp-talk';
 const TRAY_ICON_PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAO0lEQVR4nGPQ96//TwlmoKoBMIBLMTZ5rAZgMwSXHE4DkBXiEsfrBWyaSDKAGD7tAnEkG0BxUh6aBgAA+1BkH5hPSuUAAAAASUVORK5CYII=';
 const TRAY_ICON_UNREAD_PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAASklEQVR4nGPQ96//TwlmIKQAHeA1AFkRDDzT0kLB6AZhNQCXZmRDCBqASzO6IcPVABib7ECkOBrxRS26PEEDCMkTTMoU54XBbwAAMnxwg38tGz8AAAAASUVORK5CYII=';
 const DEFAULT_CONFIG = {
   appId: 'com.example.webwrapper',
   appName: 'Example Chat',
   siteUrl: 'https://chat.example.com',
+  sessionPartition: 'example-chat',
   minimizeToTray: true,
   closeToTray: true,
-  unreadBadgeOnNotification: true
+  unreadBadgeOnNotification: true,
+  showUnreadNotificationFallback: true
 };
 
 let mainWindow = null;
@@ -19,6 +20,7 @@ let appConfig = DEFAULT_CONFIG;
 let tray = null;
 let isQuitting = false;
 let hasUnreadNotification = false;
+let unreadNativeNotificationShown = false;
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
 
 if (!gotSingleInstanceLock) {
@@ -77,13 +79,30 @@ function loadConfig() {
     appId: String(mergedConfig.APP_ID || mergedConfig.appId || DEFAULT_CONFIG.appId),
     appName: String(mergedConfig.APP_NAME || mergedConfig.appName || DEFAULT_CONFIG.appName),
     siteUrl: normalizeSiteUrl(mergedConfig.SITE_URL || mergedConfig.siteUrl || DEFAULT_CONFIG.siteUrl),
+    sessionPartition: normalizeSessionPartition(
+      mergedConfig.SESSION_PARTITION || mergedConfig.sessionPartition || DEFAULT_CONFIG.sessionPartition
+    ),
     minimizeToTray: parseBoolean(mergedConfig.MINIMIZE_TO_TRAY, DEFAULT_CONFIG.minimizeToTray),
     closeToTray: parseBoolean(mergedConfig.CLOSE_TO_TRAY, DEFAULT_CONFIG.closeToTray),
     unreadBadgeOnNotification: parseBoolean(
       mergedConfig.UNREAD_BADGE_ON_NOTIFICATION,
       DEFAULT_CONFIG.unreadBadgeOnNotification
+    ),
+    showUnreadNotificationFallback: parseBoolean(
+      mergedConfig.SHOW_UNREAD_NOTIFICATION_FALLBACK,
+      DEFAULT_CONFIG.showUnreadNotificationFallback
     )
   };
+}
+
+function normalizeSessionPartition(value) {
+  const rawValue = String(value || DEFAULT_CONFIG.sessionPartition).trim();
+  const partitionName = rawValue
+    .replace(/^persist:/, '')
+    .replace(/[^a-z0-9._-]+/gi, '-')
+    .replace(/^-+|-+$/g, '');
+
+  return `persist:${partitionName || DEFAULT_CONFIG.sessionPartition}`;
 }
 
 function parseBoolean(value, fallback) {
@@ -111,17 +130,22 @@ function isAllowedPermission(permission) {
 }
 
 function configureSession() {
-  const talkSession = session.fromPartition(PARTITION);
+  const talkSession = getAppSession();
 
   talkSession.setPermissionRequestHandler((webContents, permission, callback, details = {}) => {
-    const requestUrl = details.requestingUrl || webContents.getURL();
-    callback(isAllowedUrl(requestUrl) && isAllowedPermission(permission));
+    const requestUrl = details.requestingUrl || details.embeddingOrigin || details.securityOrigin || '';
+    const pageUrl = webContents.getURL();
+    callback((isAllowedUrl(requestUrl) || isAllowedUrl(pageUrl)) && isAllowedPermission(permission));
   });
 
   talkSession.setPermissionCheckHandler((_webContents, permission, requestingOrigin, details = {}) => {
     const origin = requestingOrigin || details.requestingUrl || details.securityOrigin || '';
     return isAllowedUrl(origin) && isAllowedPermission(permission);
   });
+}
+
+function getAppSession() {
+  return session.fromPartition(appConfig.sessionPartition);
 }
 
 function openExternal(url) {
@@ -150,6 +174,80 @@ function quitApp() {
   app.quit();
 }
 
+async function clearAppCache() {
+  await getAppSession().clearCache();
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.reload();
+  }
+}
+
+async function clearSessionAndReload() {
+  const result = await dialog.showMessageBox(mainWindow || undefined, {
+    type: 'warning',
+    buttons: ['Cancel', 'Clear Session'],
+    defaultId: 0,
+    cancelId: 0,
+    title: 'Clear Session',
+    message: 'Clear saved session data and log out?',
+    detail: 'This removes cookies, local storage, cache, and other saved site data for this wrapper profile.'
+  });
+
+  if (result.response !== 1) {
+    return;
+  }
+
+  const appSession = getAppSession();
+  await appSession.clearStorageData();
+  await appSession.clearCache();
+  setUnreadNotification(false);
+
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.loadURL(appConfig.siteUrl);
+    showMainWindow();
+  }
+}
+
+function createReloadMenuItem() {
+  return {
+    label: 'Reload',
+    accelerator: 'CmdOrCtrl+R',
+    click: () => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.reload();
+      }
+    }
+  };
+}
+
+function createClearCacheMenuItem() {
+  return {
+    label: 'Clear and Reload',
+    click: () => {
+      clearAppCache().catch((error) => {
+        console.error('Failed to clear cache:', error);
+      });
+    }
+  };
+}
+
+function createClearSessionMenuItem() {
+  return {
+    label: 'Clear Session / Logout',
+    click: () => {
+      clearSessionAndReload().catch((error) => {
+        console.error('Failed to clear session:', error);
+      });
+    }
+  };
+}
+
+function createTestNotificationMenuItem() {
+  return {
+    label: 'Test Notification',
+    click: showTestNotification
+  };
+}
+
 function createTrayImage(unread = false) {
   const base64 = unread ? TRAY_ICON_UNREAD_PNG_BASE64 : TRAY_ICON_PNG_BASE64;
   const image = nativeImage.createFromBuffer(Buffer.from(base64, 'base64'));
@@ -171,7 +269,42 @@ function setUnreadNotification(value) {
   }
 
   hasUnreadNotification = value;
+  if (!value) {
+    unreadNativeNotificationShown = false;
+  }
   updateTrayIcon();
+}
+
+function showUnreadNativeNotification() {
+  if (
+    !appConfig.showUnreadNotificationFallback
+    || unreadNativeNotificationShown
+    || !Notification.isSupported()
+  ) {
+    return;
+  }
+
+  unreadNativeNotificationShown = true;
+  new Notification({
+    title: appConfig.appName,
+    body: 'New unread messages'
+  }).show();
+}
+
+function showTestNotification() {
+  if (!Notification.isSupported()) {
+    dialog.showMessageBox(mainWindow || undefined, {
+      type: 'warning',
+      title: 'Notifications',
+      message: 'Native notifications are not supported in this environment.'
+    });
+    return;
+  }
+
+  new Notification({
+    title: appConfig.appName,
+    body: 'Test notification'
+  }).show();
 }
 
 function shouldMarkUnreadFromNotification() {
@@ -195,14 +328,10 @@ function createTrayIcon() {
       label: 'Show',
       click: showMainWindow
     },
-    {
-      label: 'Reload',
-      click: () => {
-        if (mainWindow && !mainWindow.isDestroyed()) {
-          mainWindow.reload();
-        }
-      }
-    },
+    createReloadMenuItem(),
+    createClearCacheMenuItem(),
+    createTestNotificationMenuItem(),
+    createClearSessionMenuItem(),
     { type: 'separator' },
     {
       label: 'Exit',
@@ -224,15 +353,10 @@ function configureAppMenu() {
           label: 'Show',
           click: showMainWindow
         },
-        {
-          label: 'Reload',
-          accelerator: 'CmdOrCtrl+R',
-          click: () => {
-            if (mainWindow && !mainWindow.isDestroyed()) {
-              mainWindow.reload();
-            }
-          }
-        },
+        createReloadMenuItem(),
+        createClearCacheMenuItem(),
+        createTestNotificationMenuItem(),
+        createClearSessionMenuItem(),
         { type: 'separator' },
         {
           label: 'Exit',
@@ -261,7 +385,7 @@ function createWindow() {
       nodeIntegration: false,
       sandbox: true,
       backgroundThrottling: false,
-      partition: PARTITION,
+      partition: appConfig.sessionPartition,
       preload: path.join(__dirname, 'preload.cjs')
     }
   });
@@ -312,6 +436,7 @@ function createWindow() {
     event.preventDefault();
     if (titleLooksUnread(title) && shouldMarkUnreadFromNotification()) {
       setUnreadNotification(true);
+      showUnreadNativeNotification();
     }
     if (mainWindow) {
       mainWindow.setTitle(appConfig.appName);
