@@ -1,0 +1,17 @@
+{
+  "name": "kp-talk-electron",
+  "version": "0.1.0",
+  "description": "Electron wrapper for Korpus Prava Talk with Windows 8 compatibility",
+  "author": "Korpus Prava",
+  "private": true,
+  "main": "src/main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "build:win": "electron-builder --win --config electron-builder.cjs",
+    "build:dir": "electron-builder --win dir --config electron-builder.cjs"
+  },
+  "devDependencies": {
+    "electron": "22.3.27",
+    "electron-builder": "24.13.3"
+  }
+}

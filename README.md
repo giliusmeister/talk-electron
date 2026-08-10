@@ -1,0 +1,107 @@
+# Windows 8 Electron Web Wrapper
+
+Reusable Electron wrapper for opening a website as a Windows desktop application.
+
+The default build is configured for Korpus Prava Mattermost:
+
+- site URL: local `.env`
+- window title: local `.env`
+- Windows application name: local `.env`
+
+The project is pinned to Electron 22, so it can run on Windows 7, Windows 8, and Windows 8.1.
+
+## Requirements
+
+- Node.js and npm
+- Windows for building Windows installers
+
+## Install
+
+```bash
+npm install
+```
+
+## Run Locally
+
+```bash
+npm start
+```
+
+## Build Executable Files
+
+```bash
+npm run build:win
+```
+
+Build artifacts are written to `dist/`:
+
+- `*-Setup.exe` is the installer.
+- `*-Portable.exe` is the portable executable.
+- `win-unpacked/` is the unpacked app folder.
+
+For a quick unpacked build only:
+
+```bash
+npm run build:dir
+```
+
+## Configure Website URL, Window Title, And Program Name
+
+Copy `.env.example` to `.env`:
+
+```bash
+copy .env.example .env
+```
+
+Then edit `.env`:
+
+```env
+SITE_URL=https://chat.example.com
+APP_NAME=Example Chat
+PRODUCT_NAME=Example Chat
+APP_ID=com.example.chat
+SHORTCUT_NAME=Example Chat
+```
+
+- `SITE_URL` is the website opened by the app.
+- `APP_NAME` is the BrowserWindow title shown in the app window.
+- `PRODUCT_NAME` controls the Windows app/product name and output file names.
+- `SHORTCUT_NAME` controls Start Menu and desktop shortcut names.
+- `APP_ID` should be a stable reverse-DNS identifier for the app, for example `com.company.product`.
+
+The notification permission is granted only to the origin from `SITE_URL`. For example, if `SITE_URL` is `https://chat.example.com/team`, only `https://chat.example.com` receives notification permission.
+
+In packaged builds, the app reads config in this order:
+
+1. `.env` next to the executable.
+2. `resources/.env` bundled by `electron-builder` when a local `.env` exists during the build.
+
+This means the wrapper can be repointed to another website without editing `src/main.cjs`.
+
+Also update `package.json` for public metadata:
+
+```json
+{
+  "name": "example-chat-wrapper",
+  "description": "Electron wrapper for Example Chat",
+  "author": "Example Company"
+}
+```
+
+After changing program names, rebuild:
+
+```bash
+npm run build:win
+```
+
+## Notifications And Push
+
+The wrapper automatically grants notification permission to the configured site origin and disables renderer background throttling. This helps realtime chat sites keep websocket connections and in-page notifications active while the window is minimized.
+
+Full Web Push support depends on the website and on Electron 22's Chromium runtime. Regular website notifications and push flows that work in Electron should be allowed by this wrapper.
+
+## Why Electron 22
+
+Electron 22 is the last Electron major version that supports Windows 7, Windows 8, and Windows 8.1. Electron 23 and newer require Windows 10 or newer.
+
+Electron 22 is end-of-life and includes an old Chromium version. Use this project only when support for old Windows versions is required.
