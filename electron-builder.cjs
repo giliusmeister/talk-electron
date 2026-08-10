@@ -55,8 +55,7 @@ module.exports = {
   extraResources,
   win: {
     target: [
-      'nsis',
-      'portable'
+      'nsis'
     ]
   },
   nsis: {
@@ -67,8 +66,5 @@ module.exports = {
     createDesktopShortcut: true,
     createStartMenuShortcut: true,
     shortcutName
-  },
-  portable: {
-    artifactName: `${artifactName}-\${version}-\${arch}-Portable.\${ext}`
   }
 };

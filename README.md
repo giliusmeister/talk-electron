@@ -36,15 +36,25 @@ npm run build:win
 Build artifacts are written to `dist/`:
 
 - `*-Setup.exe` is the installer.
-- `*-Portable.exe` is the portable executable.
+- `*-win-unpacked.zip` is the portable unpacked app archive.
 - `win-unpacked/` is the unpacked app folder.
 
-The `.exe` inside `dist/win-unpacked/` uses the plain product name, for example `Example Chat.exe`. That is normal for an unpacked Electron app. Versioned filenames are produced for the installer and portable artifacts in `dist/`.
+Distribute `*-Setup.exe` for normal installation. For a portable build, prefer `*-win-unpacked.zip`: extract the archive and run the `.exe` inside the extracted folder.
+
+The `.exe` inside `dist/win-unpacked/` uses the plain product name, for example `Example Chat.exe`. That is normal for an unpacked Electron app. It must stay together with the rest of the `win-unpacked/` folder, including Electron DLL files such as `ffmpeg.dll`. Versioned filenames are produced for the installer and portable artifacts in `dist/`.
+
+The build does not produce electron-builder's self-extracting `portable` exe because it can fail on some Windows machines if extraction is blocked or incomplete. When that happens, Windows may report a missing DLL such as `ffmpeg.dll` even though the app was packaged correctly. Use `*-win-unpacked.zip` for portable distribution instead.
 
 For a quick unpacked build only:
 
 ```bash
 npm run build:dir
+```
+
+For a zip portable build:
+
+```bash
+npm run build:portable-zip
 ```
 
 ## Configure Website URL, Window Title, And Program Name
@@ -80,8 +90,8 @@ SHOW_UNREAD_NOTIFICATION_FALLBACK=true
 - `SESSION_PARTITION` controls the persistent cookie/storage profile. Use a different value for each wrapped site.
 - `MINIMIZE_TO_TRAY=true` hides the app in the system tray when the window is minimized.
 - `CLOSE_TO_TRAY=true` hides the app in the system tray when the window close button is clicked.
-- `UNREAD_BADGE_ON_NOTIFICATION=true` marks the tray icon as unread when the site shows a notification while the app is hidden or unfocused.
-- `SHOW_UNREAD_NOTIFICATION_FALLBACK=true` shows a generic native notification when the page title changes to an unread count while the app is hidden or unfocused.
+- `UNREAD_BADGE_ON_NOTIFICATION=true` marks the tray icon as unread when the site reports an unread title or shows a notification.
+- `SHOW_UNREAD_NOTIFICATION_FALLBACK=true` shows a generic native notification when the page title changes to an unread count.
 
 The notification permission is granted only to the origin from `SITE_URL`. For example, if `SITE_URL` is `https://chat.example.com/team`, only `https://chat.example.com` receives notification permission.
 
@@ -118,11 +128,13 @@ Full Web Push support depends on the website and on Electron 22's Chromium runti
 
 When tray mode is enabled, minimizing or closing the window hides the app instead of exiting. Use the tray icon context menu or the app menu to choose `Exit` for a real application quit.
 
-When unread notification badging is enabled, the tray icon switches to a red-dot variant after a site notification is shown while the app is hidden or unfocused. The badge is cleared when the app window is shown or focused.
+When unread notification badging is enabled, the tray icon switches to a red-dot variant when the wrapped site reports an unread title such as `(1) ...`. The badge is cleared when the site returns the title to its normal read state.
+
+The unread fallback remembers the last normal page title and only sends native notifications for unread title changes that persist briefly. Returning to the normal title clears the tray badge and cancels any pending unread notification.
 
 Only one app instance is allowed. If the user launches the executable again, the already-running window is shown instead of starting a second copy.
 
-Some wrapped sites, including Mattermost-like chat apps, may not expose the same push integration to a plain Electron wrapper that their official desktop app uses. The fallback notification setting covers the common websocket/title-update case by showing a generic native notification when the hidden window title changes to an unread count such as `(1) ...`.
+Some wrapped sites, including Mattermost-like chat apps, may not expose the same push integration to a plain Electron wrapper that their official desktop app uses. The fallback notification setting covers the common websocket/title-update case by showing a generic native notification when the hidden window title changes to an unread count such as `(1) ...`, `(2) ...`, and so on.
 
 ## Cache And Session
 

@@ -20,7 +20,10 @@ let appConfig = DEFAULT_CONFIG;
 let tray = null;
 let isQuitting = false;
 let hasUnreadNotification = false;
-let unreadNativeNotificationShown = false;
+let lastNormalTitle = '';
+let lastNotifiedUnreadTitle = '';
+let currentPageTitle = '';
+let pendingUnreadNotificationTimer = null;
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
 
 if (!gotSingleInstanceLock) {
@@ -166,7 +169,6 @@ function showMainWindow() {
 
   mainWindow.show();
   mainWindow.focus();
-  setUnreadNotification(false);
 }
 
 function quitApp() {
@@ -269,26 +271,55 @@ function setUnreadNotification(value) {
   }
 
   hasUnreadNotification = value;
-  if (!value) {
-    unreadNativeNotificationShown = false;
-  }
   updateTrayIcon();
 }
 
-function showUnreadNativeNotification() {
+function showUnreadNativeNotification(title) {
+  const unreadTitle = String(title || '').trim();
   if (
     !appConfig.showUnreadNotificationFallback
-    || unreadNativeNotificationShown
+    || !unreadTitle
+    || unreadTitle === lastNormalTitle
+    || unreadTitle === lastNotifiedUnreadTitle
     || !Notification.isSupported()
   ) {
     return;
   }
 
-  unreadNativeNotificationShown = true;
+  lastNotifiedUnreadTitle = unreadTitle;
   new Notification({
     title: appConfig.appName,
     body: 'New unread messages'
   }).show();
+}
+
+function cancelPendingUnreadNotification() {
+  if (!pendingUnreadNotificationTimer) {
+    return;
+  }
+
+  clearTimeout(pendingUnreadNotificationTimer);
+  pendingUnreadNotificationTimer = null;
+}
+
+function scheduleUnreadNativeNotification(title) {
+  const unreadTitle = String(title || '').trim();
+  if (
+    !appConfig.showUnreadNotificationFallback
+    || !unreadTitle
+    || unreadTitle === lastNormalTitle
+    || unreadTitle === lastNotifiedUnreadTitle
+  ) {
+    return;
+  }
+
+  cancelPendingUnreadNotification();
+  pendingUnreadNotificationTimer = setTimeout(() => {
+    pendingUnreadNotificationTimer = null;
+    if (currentPageTitle === unreadTitle && titleLooksUnread(currentPageTitle)) {
+      showUnreadNativeNotification(unreadTitle);
+    }
+  }, 800);
 }
 
 function showTestNotification() {
@@ -307,17 +338,35 @@ function showTestNotification() {
   }).show();
 }
 
-function shouldMarkUnreadFromNotification() {
+function shouldUseTrayUnreadBadge() {
   return (
     appConfig.unreadBadgeOnNotification
     && mainWindow
     && !mainWindow.isDestroyed()
-    && (!mainWindow.isVisible() || !mainWindow.isFocused())
   );
 }
 
 function titleLooksUnread(title) {
   return /^\s*\(\d+\)/.test(String(title || ''));
+}
+
+function handlePageTitleUpdated(title) {
+  const pageTitle = String(title || '').trim();
+  currentPageTitle = pageTitle;
+  const isUnreadTitle = titleLooksUnread(pageTitle);
+
+  if (isUnreadTitle) {
+    if (shouldUseTrayUnreadBadge()) {
+      setUnreadNotification(true);
+    }
+    scheduleUnreadNativeNotification(pageTitle);
+    return;
+  }
+
+  cancelPendingUnreadNotification();
+  lastNormalTitle = pageTitle;
+  lastNotifiedUnreadTitle = '';
+  setUnreadNotification(false);
 }
 
 function createTrayIcon() {
@@ -394,14 +443,6 @@ function createWindow() {
     mainWindow.show();
   });
 
-  mainWindow.on('show', () => {
-    setUnreadNotification(false);
-  });
-
-  mainWindow.on('focus', () => {
-    setUnreadNotification(false);
-  });
-
   mainWindow.on('minimize', (event) => {
     if (appConfig.minimizeToTray) {
       event.preventDefault();
@@ -434,10 +475,7 @@ function createWindow() {
 
   mainWindow.webContents.on('page-title-updated', (event, title) => {
     event.preventDefault();
-    if (titleLooksUnread(title) && shouldMarkUnreadFromNotification()) {
-      setUnreadNotification(true);
-      showUnreadNativeNotification();
-    }
+    handlePageTitleUpdated(title);
     if (mainWindow) {
       mainWindow.setTitle(appConfig.appName);
     }
@@ -459,7 +497,7 @@ app.whenReady().then(() => {
   createTrayIcon();
   configureAppMenu();
   ipcMain.on('web-notification-shown', () => {
-    if (shouldMarkUnreadFromNotification()) {
+    if (shouldUseTrayUnreadBadge()) {
       setUnreadNotification(true);
     }
   });
