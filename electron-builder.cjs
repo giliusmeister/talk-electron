@@ -38,6 +38,7 @@ const extraResources = fs.existsSync(path.join(__dirname, '.env'))
   : [];
 
 const productName = configEnv.PRODUCT_NAME || configEnv.APP_NAME || 'Web Wrapper';
+const artifactName = configEnv.ARTIFACT_NAME || productName.replace(/\s+/g, '_');
 const shortcutName = configEnv.SHORTCUT_NAME || productName;
 const appId = configEnv.APP_ID || 'com.example.webwrapper';
 
@@ -59,7 +60,7 @@ module.exports = {
     ]
   },
   nsis: {
-    artifactName: '${productName}-${version}-${arch}-Setup.${ext}',
+    artifactName: `${artifactName}-\${version}-\${arch}-Setup.\${ext}`,
     oneClick: false,
     perMachine: false,
     allowToChangeInstallationDirectory: true,
@@ -68,6 +69,6 @@ module.exports = {
     shortcutName
   },
   portable: {
-    artifactName: '${productName}-${version}-${arch}-Portable.${ext}'
+    artifactName: `${artifactName}-\${version}-\${arch}-Portable.\${ext}`
   }
 };

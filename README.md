@@ -39,6 +39,8 @@ Build artifacts are written to `dist/`:
 - `*-Portable.exe` is the portable executable.
 - `win-unpacked/` is the unpacked app folder.
 
+The `.exe` inside `dist/win-unpacked/` uses the plain product name, for example `Example Chat.exe`. That is normal for an unpacked Electron app. Versioned filenames are produced for the installer and portable artifacts in `dist/`.
+
 For a quick unpacked build only:
 
 ```bash
@@ -59,6 +61,7 @@ Then edit `.env`:
 SITE_URL=https://chat.example.com
 APP_NAME=Example Chat
 PRODUCT_NAME=Example Chat
+ARTIFACT_NAME=Example_Chat
 APP_ID=com.example.chat
 SHORTCUT_NAME=Example Chat
 ```
@@ -66,6 +69,7 @@ SHORTCUT_NAME=Example Chat
 - `SITE_URL` is the website opened by the app.
 - `APP_NAME` is the BrowserWindow title shown in the app window.
 - `PRODUCT_NAME` controls the Windows app/product name and output file names.
+- `ARTIFACT_NAME` controls generated installer/portable filenames. Use underscores here if you do not want spaces in executable filenames.
 - `SHORTCUT_NAME` controls Start Menu and desktop shortcut names.
 - `APP_ID` should be a stable reverse-DNS identifier for the app, for example `com.company.product`.
 
