@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, shell, session, Tray } = require('electron');
+const { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, Notification, shell, session, Tray } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -417,6 +417,58 @@ function configureAppMenu() {
   ]));
 }
 
+function showWebContextMenu(params) {
+  const menuTemplate = [];
+
+  if (params.isEditable) {
+    menuTemplate.push(
+      { role: 'undo', enabled: params.editFlags.canUndo },
+      { role: 'redo', enabled: params.editFlags.canRedo },
+      { type: 'separator' },
+      { role: 'cut', enabled: params.editFlags.canCut },
+      { role: 'copy', enabled: params.editFlags.canCopy },
+      { role: 'paste', enabled: params.editFlags.canPaste },
+      { role: 'selectAll', enabled: params.editFlags.canSelectAll }
+    );
+  } else if (params.selectionText) {
+    menuTemplate.push(
+      { role: 'copy', enabled: params.editFlags.canCopy },
+      { role: 'selectAll', enabled: params.editFlags.canSelectAll }
+    );
+  }
+
+  if (params.linkURL) {
+    if (menuTemplate.length > 0) {
+      menuTemplate.push({ type: 'separator' });
+    }
+
+    menuTemplate.push(
+      {
+        label: 'Open Link',
+        click: () => {
+          openExternal(params.linkURL);
+        }
+      },
+      {
+        label: 'Copy Link',
+        click: () => {
+          clipboard.writeText(params.linkURL);
+        }
+      }
+    );
+  }
+
+  if (menuTemplate.length === 0) {
+    menuTemplate.push(
+      { role: 'back', enabled: mainWindow?.webContents.canGoBack() },
+      { role: 'forward', enabled: mainWindow?.webContents.canGoForward() },
+      createReloadMenuItem()
+    );
+  }
+
+  Menu.buildFromTemplate(menuTemplate).popup({ window: mainWindow });
+}
+
 function createWindow() {
   configureSession();
 
@@ -481,6 +533,9 @@ function createWindow() {
     }
   });
 
+  mainWindow.webContents.on('context-menu', (_event, params) => {
+    showWebContextMenu(params);
+  });
   mainWindow.webContents.on('render-process-gone', () => {
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.loadURL(appConfig.siteUrl);
